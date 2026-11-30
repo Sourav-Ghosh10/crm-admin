@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Custom theme colors based on Pulse Ops design system */
 @theme {
   /* Primary Colors */

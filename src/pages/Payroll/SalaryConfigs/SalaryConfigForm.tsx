@@ -199,29 +199,29 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
         />
 
         <div className="flex items-center gap-4 h-full pt-6">
-           <label className="flex items-center gap-3 cursor-pointer group">
-              <div className="relative">
-                <input
-                  type="checkbox"
-                  className="sr-only peer"
-                  {...register("isActive")}
-                />
-                <div className="w-10 h-6 bg-muted rounded-full peer peer-checked:bg-success transition-all duration-300 border border-border"></div>
-                <div className="absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-all duration-300 peer-checked:translate-x-4 shadow-sm"></div>
-              </div>
-              <span className="text-xs font-black uppercase tracking-widest text-foreground-tertiary group-hover:text-foreground transition-colors">Active Config</span>
-           </label>
+          <label className="flex items-center gap-3 cursor-pointer group">
+            <div className="relative">
+              <input
+                type="checkbox"
+                className="sr-only peer"
+                {...register("isActive")}
+              />
+              <div className="w-10 h-6 bg-muted rounded-full peer peer-checked:bg-success transition-all duration-300 border border-border"></div>
+              <div className="absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-all duration-300 peer-checked:translate-x-4 shadow-sm"></div>
+            </div>
+            <span className="text-xs font-black uppercase tracking-widest text-foreground-tertiary group-hover:text-foreground transition-colors">Active Config</span>
+          </label>
         </div>
       </div>
 
       <div className="space-y-4 pt-4">
         <div className="flex items-center justify-between px-1">
-           <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-foreground-tertiary flex items-center gap-2">
-             <Plus className="w-3 h-3 text-primary" /> Component Overrides
-           </h3>
-           <span className="text-[9px] font-bold text-foreground-tertiary uppercase bg-muted px-2 py-0.5 rounded-lg border border-border/50">
-             {masters.length} Available
-           </span>
+          <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-foreground-tertiary flex items-center gap-2">
+            <Plus className="w-3 h-3 text-primary" /> Component Overrides
+          </h3>
+          <span className="text-[9px] font-bold text-foreground-tertiary uppercase bg-muted px-2 py-0.5 rounded-lg border border-border/50">
+            {masters.length} Available
+          </span>
         </div>
 
         <div className="grid grid-cols-1 gap-3">
@@ -231,12 +231,12 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
             const overrideValue = itemIndex !== -1 ? formItems[itemIndex].overrideValue : null;
 
             return (
-              <div 
+              <div
                 key={master._id}
                 className={cn(
                   "p-4 rounded-2xl border transition-all duration-300 flex items-center gap-4",
-                  isEnabled 
-                    ? "bg-primary/5 border-primary/20 shadow-sm shadow-primary/5" 
+                  isEnabled
+                    ? "bg-primary/5 border-primary/20 shadow-sm shadow-primary/5"
                     : "bg-surface/50 border-border/50 opacity-60 grayscale-[0.5]"
                 )}
               >
@@ -275,7 +275,7 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
                 {isEnabled && (
                   <div className="flex items-center gap-3">
                     <div className="text-[10px] font-bold text-foreground-tertiary uppercase text-right">
-                      Override<br/>Value (₹)
+                      Override<br />Value (₹)
                     </div>
                     <input
                       type="number"
@@ -302,7 +302,7 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
             <h3 className="text-sm font-black uppercase tracking-widest text-foreground">Calculated Breakdown</h3>
             {previewLoading && <RefreshCw className="w-4 h-4 text-primary animate-spin" />}
           </div>
-          
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Earnings */}
             <div className="space-y-3">
@@ -351,7 +351,7 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
               </div>
             </div>
           </div>
-          
+
           <div className="mt-4 p-4 rounded-xl bg-surface border-2 border-primary/20 flex items-center justify-between">
             <span className="font-black tracking-tighter text-foreground">NET PAY</span>
             <span className="text-xl font-black text-primary">₹{previewData.netPay}</span>

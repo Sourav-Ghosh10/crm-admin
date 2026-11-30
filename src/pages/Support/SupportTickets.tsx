@@ -23,6 +23,36 @@ import { useAppSelector } from '../../store/hooks';
 import Button from '../../components/common/Button';
 import { cn } from '../../lib/utils';
 
+const getStatusBadge = (status: string) => {
+    switch (status) {
+        case 'open':
+            return { label: 'Open', className: 'bg-blue-100 text-blue-900 border border-blue-300 font-extrabold' };
+        case 'in-progress':
+            return { label: 'In Progress', className: 'bg-amber-100 text-amber-950 border border-amber-400 font-extrabold' };
+        case 'resolved':
+            return { label: 'Resolved', className: 'bg-emerald-100 text-emerald-950 border border-emerald-400 font-extrabold' };
+        case 'closed':
+            return { label: 'Closed', className: 'bg-slate-200 text-slate-900 border border-slate-300 font-extrabold' };
+        default:
+            return { label: status, className: 'bg-slate-100 text-slate-800 border border-slate-200 font-bold' };
+    }
+};
+
+const getPriorityBadge = (priority: string) => {
+    switch (priority) {
+        case 'urgent':
+            return { label: 'Urgent', className: 'bg-rose-100 text-rose-950 border border-rose-400 font-black' };
+        case 'high':
+            return { label: 'High', className: 'bg-amber-100 text-amber-950 border border-amber-400 font-black' };
+        case 'medium':
+            return { label: 'Medium', className: 'bg-blue-100 text-blue-950 border border-blue-300 font-bold' };
+        case 'low':
+            return { label: 'Low', className: 'bg-slate-100 text-slate-800 border border-slate-300 font-bold' };
+        default:
+            return { label: priority, className: 'bg-slate-100 text-slate-800 border border-slate-200 font-bold' };
+    }
+};
+
 const SupportTicketsDashboard: React.FC = () => {
     const adminUser = useAppSelector((state) => state.auth.user);
     const [tickets, setTickets] = useState<SupportTicket[]>([]);
@@ -147,9 +177,12 @@ const SupportTicketsDashboard: React.FC = () => {
     };
 
     const filteredTickets = tickets.filter(t => 
+        (t.ticketNumber || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
         t.subject.toLowerCase().includes(searchTerm.toLowerCase()) ||
         t.message.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (t.createdBy?.personalInfo?.firstName || "").toLowerCase().includes(searchTerm.toLowerCase())
+        (t.category || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (t.createdBy?.personalInfo?.firstName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (t.createdBy?.personalInfo?.lastName || "").toLowerCase().includes(searchTerm.toLowerCase())
     );
 
     return (
@@ -170,10 +203,10 @@ const SupportTicketsDashboard: React.FC = () => {
 
                 <div className="flex flex-wrap items-center gap-3">
                     <div className="relative group">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground-tertiary group-focus-within:text-primary transition-colors" />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-primary transition-colors" />
                         <input 
                             placeholder="Find ticket..."
-                            className="pl-10 pr-4 py-2.5 bg-muted/20 border border-border/50 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all w-48 md:w-64"
+                            className="pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all w-48 md:w-64"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                         />
@@ -181,22 +214,30 @@ const SupportTicketsDashboard: React.FC = () => {
                     
                     <div className="h-10 w-px bg-border mx-1 hidden md:block" />
 
-                    <div className="flex items-center bg-muted/20 rounded-xl p-1 border border-border/50">
+                    <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-1 border border-slate-300 dark:border-slate-600">
                         <button 
                             onClick={() => setViewMode('list')}
-                            className={cn("p-1.5 rounded-lg transition-all", viewMode === 'list' ? "bg-surface shadow-sm text-primary" : "text-foreground-tertiary hover:text-foreground")}
+                            className={cn(
+                                "p-2 rounded-lg transition-all cursor-pointer",
+                                viewMode === 'list' ? "bg-surface shadow-xs text-primary font-bold" : "text-slate-500 hover:text-slate-900"
+                            )}
+                            title="List View"
                         >
                             <ListIcon className="w-4 h-4" />
                         </button>
                         <button 
                             onClick={() => setViewMode('grid')}
-                            className={cn("p-1.5 rounded-lg transition-all", viewMode === 'grid' ? "bg-surface shadow-sm text-primary" : "text-foreground-tertiary hover:text-foreground")}
+                            className={cn(
+                                "p-2 rounded-lg transition-all cursor-pointer",
+                                viewMode === 'grid' ? "bg-surface shadow-xs text-primary font-bold" : "text-slate-500 hover:text-slate-900"
+                            )}
+                            title="Grid View"
                         >
                             <LayoutGrid className="w-4 h-4" />
                         </button>
                     </div>
                     
-                    <Button variant="ghost" size="icon" onClick={() => fetchTickets()} className="hover:rotate-180 transition-transform duration-500">
+                    <Button variant="ghost" size="icon" onClick={() => fetchTickets()} className="hover:rotate-180 transition-transform duration-500 text-slate-700">
                         <RefreshCw className="w-4 h-4" />
                     </Button>
                 </div>
@@ -214,7 +255,7 @@ const SupportTicketsDashboard: React.FC = () => {
                          <select 
                             value={statusFilter}
                             onChange={(e) => setStatusFilter(e.target.value)}
-                            className="px-3 py-1.5 bg-muted/20 border border-border/50 rounded-lg text-[10px] font-black uppercase focus:outline-none transition-all"
+                            className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 uppercase focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all cursor-pointer shadow-2xs"
                         >
                             <option value="all">All Status</option>
                             <option value="open">Open</option>
@@ -224,7 +265,7 @@ const SupportTicketsDashboard: React.FC = () => {
                         <select 
                             value={priorityFilter}
                             onChange={(e) => setPriorityFilter(e.target.value)}
-                            className="px-3 py-1.5 bg-muted/20 border border-border/50 rounded-lg text-[10px] font-black uppercase focus:outline-none transition-all"
+                            className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 uppercase focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all cursor-pointer shadow-2xs"
                         >
                             <option value="all">All Priority</option>
                             <option value="low">Low</option>
@@ -235,12 +276,12 @@ const SupportTicketsDashboard: React.FC = () => {
                          <select 
                             value={sourceFilter}
                             onChange={(e) => setSourceFilter(e.target.value)}
-                            className="px-3 py-1.5 bg-muted/20 border border-border/50 rounded-lg text-[10px] font-black uppercase focus:outline-none transition-all"
+                            className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 uppercase focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all cursor-pointer shadow-2xs"
                         >
                             <option value="all">All Sources</option>
-                            <option value="employee_portal">Employee Portal</option>
-                            <option value="client_portal">Client Portal</option>
-                            <option value="admin_panel">Admin Panel</option>
+                            <option value="employee-portal">Employee Portal</option>
+                            <option value="client-portal">Client Portal</option>
+                            <option value="admin-panel">Admin Panel</option>
                         </select>
                     </div>
 
@@ -262,61 +303,82 @@ const SupportTicketsDashboard: React.FC = () => {
                                 "p-4 space-y-3",
                                 viewMode === 'grid' && !selectedTicketId && "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 space-y-0"
                             )}>
-                                {filteredTickets.map((ticket) => (
-                                    <button
-                                        key={ticket._id}
-                                        onClick={() => setSelectedTicketId(ticket._id)}
-                                        className={cn(
-                                            "w-full flex flex-col text-left rounded-2xl border transition-all duration-300 overflow-hidden",
-                                            selectedTicketId === ticket._id 
-                                                ? "bg-surface border-primary shadow-lg ring-1 ring-primary/20 scale-[0.98]" 
-                                                : "bg-surface border-border/50 hover:border-primary/50 hover:bg-muted/5 shadow-sm"
-                                        )}
-                                    >
-                                        <div className="p-4 space-y-3">
-                                            <div className="flex items-center justify-between">
-                                                <div className="flex items-center gap-2">
-                                                    <span className={cn(
-                                                        "text-[9px] font-black uppercase px-2 py-0.5 rounded-full",
-                                                        ticket.status === 'open' ? "bg-blue-100 text-blue-600" :
-                                                        ticket.status === 'in-progress' ? "bg-orange-100 text-orange-600" :
-                                                        "bg-emerald-100 text-emerald-600"
-                                                    )}>{ticket.status.replace('-', ' ')}</span>
-                                                    <span className={cn(
-                                                        "text-[9px] font-black uppercase px-2 py-0.5 rounded-full border",
-                                                        ticket.priority === 'urgent' ? "border-error text-error bg-error/5" :
-                                                        ticket.priority === 'high' ? "border-orange-200 text-orange-600" :
-                                                        "border-border text-foreground-tertiary"
-                                                    )}>{ticket.priority}</span>
-                                                </div>
-                                                <span className="text-[9px] font-bold text-foreground-tertiary">{new Date(ticket.updatedAt).toLocaleDateString()}</span>
-                                            </div>
+                                {filteredTickets.map((ticket) => {
+                                    const statusBadge = getStatusBadge(ticket.status);
+                                    const priorityBadge = getPriorityBadge(ticket.priority);
 
-                                            <div>
-                                                <h4 className="text-sm font-black text-foreground truncate group-hover:text-primary tracking-tight">{ticket.subject}</h4>
-                                                <p className="text-xs text-foreground-tertiary line-clamp-1 mt-1 font-medium">{ticket.message}</p>
-                                            </div>
-
-                                            <div className="flex items-center justify-between pt-2 border-t border-border/40">
-                                                <div className="flex items-center gap-2">
-                                                    <div className="w-6 h-6 rounded-lg bg-muted flex items-center justify-center text-[10px] font-black uppercase text-foreground-tertiary overflow-hidden">
-                                                        {ticket.createdBy?.personalInfo?.firstName?.[0] || 'U'}
-                                                    </div>
-                                                    <div className="flex flex-col">
-                                                         <span className="text-[10px] font-black text-foreground-tertiary leading-none">
-                                                            {ticket.createdBy?.personalInfo?.firstName} {ticket.createdBy?.personalInfo?.lastName}
+                                    return (
+                                        <button
+                                            key={ticket._id}
+                                            onClick={() => setSelectedTicketId(ticket._id)}
+                                            className={cn(
+                                                "w-full flex flex-col text-left rounded-2xl border transition-all duration-200 overflow-hidden shadow-xs cursor-pointer",
+                                                selectedTicketId === ticket._id 
+                                                    ? "bg-surface border-primary shadow-md ring-2 ring-primary/20 scale-[0.99]" 
+                                                    : "bg-surface border-slate-200 hover:border-primary/50 hover:shadow-md"
+                                            )}
+                                        >
+                                            <div className="p-4 sm:p-5 space-y-3">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="font-mono text-[11px] font-black tracking-tight text-blue-900 bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-lg shadow-2xs">
+                                                            {ticket.ticketNumber || `TCK-${ticket._id.slice(-6).toUpperCase()}`}
                                                         </span>
-                                                        <span className="text-[8px] font-bold text-primary uppercase mt-0.5 tracking-tighter opacity-70 italic">{ticket.source.replace('_', ' ')}</span>
+                                                        <span className={cn(
+                                                            "text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-md shadow-2xs",
+                                                            statusBadge.className
+                                                        )}>
+                                                            {statusBadge.label}
+                                                        </span>
+                                                        <span className={cn(
+                                                            "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md shadow-2xs",
+                                                            priorityBadge.className
+                                                        )}>
+                                                            {priorityBadge.label}
+                                                        </span>
+                                                        {ticket.isUrgent && (
+                                                            <span className="bg-rose-600 text-white font-black text-[10px] uppercase px-2 py-0.5 rounded-md shadow-xs animate-pulse tracking-wide">
+                                                                Urgent
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 shrink-0">
+                                                        {new Date(ticket.updatedAt || ticket.createdAt).toLocaleDateString()}
+                                                    </span>
+                                                </div>
+
+                                                <div>
+                                                    <h4 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate group-hover:text-primary tracking-tight">
+                                                        {ticket.subject}
+                                                    </h4>
+                                                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1 mt-1 font-medium">
+                                                        {ticket.message}
+                                                    </p>
+                                                </div>
+
+                                                <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                                                    <div className="flex items-center gap-2.5">
+                                                        <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-900 border border-blue-200 flex items-center justify-center text-[11px] font-black uppercase shrink-0">
+                                                            {ticket.createdBy?.personalInfo?.firstName?.[0] || 'U'}
+                                                        </div>
+                                                        <div className="flex flex-col">
+                                                            <span className="text-xs font-bold text-slate-800 dark:text-slate-200 leading-tight">
+                                                                {ticket.createdBy?.personalInfo?.firstName} {ticket.createdBy?.personalInfo?.lastName}
+                                                            </span>
+                                                            <span className="text-[9px] font-bold text-blue-700 dark:text-blue-400 uppercase mt-0.5 tracking-wider">
+                                                                {ticket.source ? ticket.source.replace(/[-_]/g, ' ') : 'EMPLOYEE PORTAL'}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-bold text-xs">
+                                                        <MessageSquare className="w-3.5 h-3.5 text-slate-500" />
+                                                        <span>{ticket.messages?.length || 1}</span>
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-1.5 text-foreground-tertiary">
-                                                    <MessageSquare className="w-3.5 h-3.5 opacity-40" />
-                                                    <span className="text-[10px] font-black">{ticket.messages.length}</span>
-                                                </div>
                                             </div>
-                                        </div>
-                                    </button>
-                                ))}
+                                        </button>
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
@@ -332,13 +394,37 @@ const SupportTicketsDashboard: React.FC = () => {
                                     <ArrowLeft className="w-5 h-5" />
                                 </button>
                                 <div className="flex flex-col">
-                                    <h2 className="text-xl font-black text-foreground tracking-tight">{selectedTicket.subject}</h2>
+                                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                        <span className="font-mono text-xs font-black text-blue-900 bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-lg shadow-2xs">
+                                            {selectedTicket.ticketNumber || `TCK-${selectedTicket._id.slice(-6).toUpperCase()}`}
+                                        </span>
+                                        {selectedTicket.category && (
+                                            <span className="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-300 uppercase px-2 py-0.5 rounded-md">
+                                                {selectedTicket.category.replace(/[-_]/g, ' ')}
+                                            </span>
+                                        )}
+                                        <span className={cn(
+                                            "text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-md shadow-2xs",
+                                            getStatusBadge(selectedTicket.status).className
+                                        )}>
+                                            {getStatusBadge(selectedTicket.status).label}
+                                        </span>
+                                        <span className={cn(
+                                            "text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-md shadow-2xs",
+                                            getPriorityBadge(selectedTicket.priority).className
+                                        )}>
+                                            {getPriorityBadge(selectedTicket.priority).label}
+                                        </span>
+                                    </div>
+                                    <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 tracking-tight mt-1">{selectedTicket.subject}</h2>
                                     <div className="flex items-center gap-2 mt-1">
-                                        <span className="text-[10px] font-black text-foreground-tertiary uppercase tracking-widest">Incident #{selectedTicket._id.toString().slice(-8)}</span>
-                                        <span className="text-border">•</span>
-                                        <span className="text-[10px] font-bold text-foreground-secondary flex items-center gap-1.5">
-                                            <User className="w-3 h-3" />
+                                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                                            <User className="w-3.5 h-3.5 text-primary" />
                                             {selectedTicket.createdBy?.personalInfo?.firstName} {selectedTicket.createdBy?.personalInfo?.lastName} ({selectedTicket.userType})
+                                        </span>
+                                        <span className="text-slate-300">•</span>
+                                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                            Created: {new Date(selectedTicket.createdAt).toLocaleString()}
                                         </span>
                                     </div>
                                 </div>
@@ -375,10 +461,10 @@ const SupportTicketsDashboard: React.FC = () => {
                            {/* Initial Request Vector */}
                            <div className="flex flex-col max-w-[80%] mr-auto items-start">
                                <div className="flex items-center gap-2 mb-2 px-1">
-                                   <span className="text-[9px] font-black uppercase tracking-widest text-foreground-tertiary">Source Incident Vector (Initial Request)</span>
-                                   <span className="text-[9px] opacity-40 font-bold">{new Date(selectedTicket.createdAt).toLocaleTimeString()}</span>
+                                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Source Incident Vector (Initial Request)</span>
+                                   <span className="text-[10px] text-slate-500 font-bold">{new Date(selectedTicket.createdAt).toLocaleTimeString()}</span>
                                </div>
-                               <div className="px-6 py-4 rounded-[2rem] rounded-tl-none text-sm shadow-sm leading-relaxed whitespace-pre-wrap font-medium border border-border/50 bg-surface text-foreground">
+                               <div className="px-6 py-4 rounded-[2rem] rounded-tl-none text-sm shadow-xs leading-relaxed whitespace-pre-wrap font-medium border border-slate-200 dark:border-slate-800 bg-surface text-slate-900 dark:text-slate-100">
                                    <p>{selectedTicket.message}</p>
                                    {selectedTicket.attachments && selectedTicket.attachments.length > 0 && (
                                        <div className="mt-4 flex flex-wrap gap-2">
@@ -405,16 +491,16 @@ const SupportTicketsDashboard: React.FC = () => {
                            {selectedTicket.messages.slice(1).map((msg, i) => (
                                <div key={i} className={cn("flex flex-col max-w-[80%]", msg.senderType === 'admin' ? "ml-auto items-end" : "mr-auto items-start")}>
                                    <div className="flex items-center gap-2 mb-2 px-1">
-                                       <span className="text-[9px] font-black uppercase tracking-widest text-foreground-tertiary">
-                                           {msg.senderType === 'admin' ? 'Administrative Feedback' : `${selectedTicket.createdBy?.personalInfo?.firstName} (User Matrix)`}
+                                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                                           {msg.senderType === 'admin' ? 'Administrative Feedback' : `${selectedTicket.createdBy?.personalInfo?.firstName || 'User'}`}
                                        </span>
-                                       <span className="text-[9px] opacity-40 font-bold">{new Date(msg.createdAt).toLocaleTimeString()}</span>
+                                       <span className="text-[10px] text-slate-500 font-bold">{new Date(msg.createdAt).toLocaleTimeString()}</span>
                                    </div>
                                    <div className={cn(
-                                       "px-6 py-4 rounded-[2rem] text-sm shadow-sm leading-relaxed whitespace-pre-wrap font-medium border transition-all",
+                                       "px-6 py-4 rounded-[2rem] text-sm shadow-xs leading-relaxed whitespace-pre-wrap font-medium border transition-all",
                                        msg.senderType === 'admin' 
                                            ? "bg-primary text-white border-primary-dark shadow-primary/20" 
-                                           : "bg-surface border-border/50 text-foreground"
+                                           : "bg-surface border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100"
                                    )}>
                                        <p>{msg.text}</p>
                                        {msg.attachments && msg.attachments.length > 0 && (

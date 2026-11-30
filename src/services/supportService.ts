@@ -24,10 +24,12 @@ export interface SupportUser {
 
 export interface SupportTicket {
   _id: string;
+  ticketNumber?: string;
   subject: string;
   message: string;
   status: 'open' | 'in-progress' | 'resolved' | 'closed';
   priority: 'low' | 'medium' | 'high' | 'urgent';
+  category?: string;
   createdBy: SupportUser;
   assignedTo?: SupportUser | null;
   userType: 'employee' | 'client' | 'admin';
