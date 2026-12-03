@@ -7,7 +7,9 @@ import {
   AlertCircle,
   FileText,
   Clock,
+  Loader2,
 } from "lucide-react";
+import toast from "react-hot-toast";
 import { cn } from "../../../lib/utils";
 import Button from "../../../components/common/Button";
 import Table from "../../../components/common/Table";
@@ -46,6 +48,7 @@ const PayslipList: React.FC = () => {
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedPayslip, setSelectedPayslip] = useState<Payslip | null>(null);
   const [isFormLoading, setIsFormLoading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | string[] | null>(null);
 
   const { hasPermission: canManage } = usePermissions(PERMISSIONS.PAYROLL_MANAGE);
@@ -101,6 +104,27 @@ const PayslipList: React.FC = () => {
       setFormError(errorMessage);
     } finally {
       setIsFormLoading(false);
+    }
+  };
+
+  const handleDownloadPdf = async (row: Payslip) => {
+    if (row.pdfUrl) {
+      window.open(row.pdfUrl, "_blank");
+      return;
+    }
+    try {
+      setDownloadingId(row._id);
+      const emp = typeof row.employeeId === "object" ? (row.employeeId as any) : null;
+      const empName = emp
+        ? `${emp.personalInfo?.firstName || ""}_${emp.personalInfo?.lastName || ""}`.trim().replace(/\s+/g, "_")
+        : "Employee";
+      const filename = `Payslip_${empName}_${row.month}_${row.year}.pdf`;
+      await payrollService.downloadPayslipPdf(row._id, filename);
+    } catch (error) {
+      const msg = getErrorMessage(error, "Failed to download payslip PDF");
+      toast.error(Array.isArray(msg) ? msg.join(", ") : msg);
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -202,15 +226,18 @@ const PayslipList: React.FC = () => {
       align: "right" as const,
       format: (_: unknown, row: Payslip) => (
         <div className="flex items-center justify-end gap-2">
-          {row.pdfUrl && (
-            <button
-              onClick={() => window.open(row.pdfUrl)}
-              className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary/5 hover:bg-primary/20 text-primary transition-all shadow-sm"
-              title="Download PDF"
-            >
-              <Download className="w-5 h-5" />
-            </button>
-          )}
+          <button
+            onClick={() => handleDownloadPdf(row)}
+            disabled={downloadingId === row._id}
+            className="w-9 h-9 flex items-center justify-center rounded-xl bg-primary/5 hover:bg-primary/20 text-primary transition-all shadow-sm disabled:opacity-50"
+            title="Download Payslip PDF"
+          >
+            {downloadingId === row._id ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+          </button>
           {canManage && (
             <>
               {row.status === 'DRAFT' && (
@@ -375,6 +402,25 @@ const PayslipList: React.FC = () => {
         onClose={() => setIsDetailsModalOpen(false)}
         title="Payslip Breakdown"
         maxWidth="lg"
+        actions={
+          selectedPayslip ? (
+            <div className="flex items-center justify-end gap-2 w-full">
+              <Button
+                variant="secondary"
+                onClick={() => setIsDetailsModalOpen(false)}
+              >
+                Close
+              </Button>
+              <Button
+                onClick={() => handleDownloadPdf(selectedPayslip)}
+                isLoading={downloadingId === selectedPayslip._id}
+                startIcon={<Download className="w-4 h-4" />}
+              >
+                Download PDF
+              </Button>
+            </div>
+          ) : undefined
+        }
       >
         {selectedPayslip && <PayslipDetailsView payslip={selectedPayslip} />}
       </Modal>

@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { useForm, Controller, useFieldArray } from "react-hook-form";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Calendar } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import Input from "../../../components/common/Input";
@@ -24,6 +24,7 @@ const schema = z.object({
   isTaxable: z.boolean(),
   isActive: z.boolean(),
   displayOrder: z.number(),
+  effectiveFrom: z.string().min(1, "Effective date is required"),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -43,11 +44,37 @@ const AllowanceDeductionForm: React.FC<AllowanceDeductionFormProps> = ({
   isLoading,
   error,
 }) => {
+  const latestRevEff = initialValues.revisions && initialValues.revisions.length > 0
+    ? [...initialValues.revisions].sort((a, b) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime())[0].effectiveFrom
+    : initialValues.effectiveFrom;
+  const initialEffectiveStr = latestRevEff
+    ? new Date(latestRevEff).toISOString().split("T")[0]
+    : "";
+  const isAddRevisionPreset = Boolean((initialValues as any)?._forceRevision);
+  const [saveAsRevision, setSaveAsRevision] = useState<boolean>(isAddRevisionPreset);
+
+  const getNextDayStr = (dateStr: string) => {
+    if (!dateStr) return "";
+    const d = new Date(`${dateStr}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().split("T")[0];
+  };
+
+  const minRevisionDate = initialValues._id && saveAsRevision && initialEffectiveStr
+    ? getNextDayStr(initialEffectiveStr)
+    : "";
+
+  const defaultEffDate = isAddRevisionPreset && initialEffectiveStr
+    ? getNextDayStr(initialEffectiveStr)
+    : initialEffectiveStr || new Date().toISOString().split("T")[0];
+
   const {
     register,
     handleSubmit,
     control,
     watch,
+    setError,
+    clearErrors,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -62,6 +89,7 @@ const AllowanceDeductionForm: React.FC<AllowanceDeductionFormProps> = ({
       isTaxable: initialValues.isTaxable ?? false,
       isActive: initialValues.isActive ?? true,
       displayOrder: initialValues.displayOrder || 0,
+      effectiveFrom: defaultEffDate,
       slabs: initialValues.slabs as any || [{ minAmount: 0, maxAmount: null, fixedAmount: 0 }],
     },
   });
@@ -72,9 +100,37 @@ const AllowanceDeductionForm: React.FC<AllowanceDeductionFormProps> = ({
   });
 
   const calcType = watch("calculationType");
+  const watchedValue = watch("value");
+  const watchedPctOf = watch("percentageOf");
+  const watchedBalancing = watch("isBalancing");
+  const watchedEff = watch("effectiveFrom");
+
+  useEffect(() => {
+    if (!initialValues._id) return;
+    if (
+      (initialEffectiveStr && watchedEff !== initialEffectiveStr) ||
+      Number(watchedValue) !== Number(initialValues.value ?? 0) ||
+      calcType !== (initialValues.calculationType || "FIXED") ||
+      watchedPctOf !== (initialValues.percentageOf || "CTC") ||
+      Boolean(watchedBalancing) !== Boolean(initialValues.isBalancing)
+    ) {
+      setSaveAsRevision(true);
+    }
+  }, [watchedEff, watchedValue, calcType, watchedPctOf, watchedBalancing, initialEffectiveStr, initialValues]);
 
   const onFormSubmit = async (values: FormValues) => {
-    await onSubmit(values);
+    if (minRevisionDate && values.effectiveFrom < minRevisionDate) {
+      setError("effectiveFrom", {
+        type: "manual",
+        message: `New revision Effective From must be after ${initialEffectiveStr}.`,
+      });
+      return;
+    }
+    clearErrors("effectiveFrom");
+    await onSubmit({
+      ...values,
+      ...(initialValues._id ? { saveAsRevision } : {}),
+    });
   };
 
   return (
@@ -235,6 +291,8 @@ const AllowanceDeductionForm: React.FC<AllowanceDeductionFormProps> = ({
             helperText={errors.value?.message}
           />
         )}
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Input
           label="Display Order"
           type="number"
@@ -243,7 +301,35 @@ const AllowanceDeductionForm: React.FC<AllowanceDeductionFormProps> = ({
           error={!!errors.displayOrder}
           helperText={errors.displayOrder?.message}
         />
+        <Input
+          label="Effective From"
+          type="date"
+          min={minRevisionDate || undefined}
+          {...register("effectiveFrom")}
+          error={!!errors.effectiveFrom}
+          helperText={errors.effectiveFrom?.message || (minRevisionDate ? `Must be on or after ${minRevisionDate}` : undefined)}
+          startAdornment={<Calendar className="w-4 h-4" />}
+        />
       </div>
+
+      {initialValues._id && (
+        <label className="flex items-start gap-3 p-4 rounded-2xl bg-primary/5 border border-primary/20 cursor-pointer hover:bg-primary/10 transition-colors">
+          <input
+            type="checkbox"
+            checked={saveAsRevision}
+            onChange={(e) => setSaveAsRevision(e.target.checked)}
+            className="mt-0.5 w-4 h-4 text-primary rounded border-border focus:ring-primary cursor-pointer"
+          />
+          <div className="text-xs leading-relaxed">
+            <span className="font-black text-foreground uppercase tracking-wide block">
+              Save as New Rule Revision (Keep previous rule in history)
+            </span>
+            <span className="text-foreground-secondary font-medium">
+              When checked, the previous rule stays in History and applies to months before the new Effective From date.
+            </span>
+          </div>
+        </label>
+      )}
 
       <div className="flex flex-wrap items-center gap-8 py-2">
         <label className="flex items-center gap-3 cursor-pointer group">
@@ -297,7 +383,11 @@ const AllowanceDeductionForm: React.FC<AllowanceDeductionFormProps> = ({
           Cancel
         </Button>
         <Button type="submit" isLoading={isLoading}>
-          {initialValues._id ? "Update Master" : "Create Master"}
+          {initialValues._id
+            ? saveAsRevision
+              ? "Save New Revision"
+              : "Update Master"
+            : "Create Master"}
         </Button>
       </div>
     </form>

@@ -8,7 +8,10 @@ import {
   Calculator,
   Percent,
   Banknote,
+  History,
+  Calendar,
 } from "lucide-react";
+import { format } from "date-fns";
 import { cn } from "../../../lib/utils";
 import Button from "../../../components/common/Button";
 import Table from "../../../components/common/Table";
@@ -47,6 +50,7 @@ const AllowanceDeductionList: React.FC = () => {
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentMaster, setCurrentMaster] = useState<Partial<AllowanceDeductionMaster> | null>(null);
+  const [historyMaster, setHistoryMaster] = useState<AllowanceDeductionMaster | null>(null);
 
   const { hasPermission: canManage } = usePermissions(PERMISSIONS.PAYROLL_MANAGE);
 
@@ -64,6 +68,9 @@ const AllowanceDeductionList: React.FC = () => {
         const response = await payrollService.getMasters(params);
         setMasters(response.data);
         setTotalPages(response.pagination.pages);
+        setHistoryMaster((prev) =>
+          prev ? response.data.find((m: AllowanceDeductionMaster) => m._id === prev._id) || null : null
+        );
 
         const hasActiveFilters = debouncedSearchTerm.trim() || statusFilter !== "all" || typeFilter !== "all";
         if (!hasActiveFilters && response.pagination.total === 0) {
@@ -196,18 +203,38 @@ const AllowanceDeductionList: React.FC = () => {
     {
       _id: "value",
       label: "Value",
-      format: (_: unknown, row: AllowanceDeductionMaster) => (
-        <div className="flex flex-col">
-          <span className="font-black text-foreground">
-            {row.calculationType === "PERCENTAGE" ? `${row.value}%` : `₹${row.value.toLocaleString()}`}
-          </span>
-          <span className="text-[10px] font-bold text-foreground-tertiary uppercase tracking-tighter">
-            {row.calculationType === "PERCENTAGE" 
-              ? `of ${row.percentageOf === 'BASIC' ? 'Basic' : row.percentageOf === 'GROSS' ? 'Gross' : 'CTC'}` 
-              : "Fixed Amount"}
-          </span>
-        </div>
-      ),
+      format: (_: unknown, row: AllowanceDeductionMaster) => {
+        const todayEnd = new Date();
+        todayEnd.setHours(23, 59, 59, 999);
+        const upcomingRev = (row.revisions || [])
+          .filter((r) => new Date(r.effectiveFrom) > todayEnd)
+          .sort((a, b) => new Date(a.effectiveFrom).getTime() - new Date(b.effectiveFrom).getTime())[0];
+
+        return (
+          <div className="flex flex-col gap-1">
+            <span className="font-black text-foreground">
+              {row.calculationType === "PERCENTAGE"
+                ? `${row.value}%`
+                : row.calculationType === "SLAB"
+                  ? "Slab Based"
+                  : `₹${row.value.toLocaleString()}`}
+            </span>
+            <span className="text-[10px] font-bold text-foreground-tertiary uppercase tracking-tighter">
+              {row.calculationType === "PERCENTAGE"
+                ? `of ${row.percentageOf === 'BASIC' ? 'Basic' : row.percentageOf === 'GROSS' ? 'Gross' : 'CTC'}`
+                : row.calculationType === "SLAB"
+                  ? `${row.slabs?.length || 0} slab(s)`
+                  : "Fixed Amount"}
+              {row.effectiveFrom ? ` • From ${format(new Date(row.effectiveFrom), "dd MMM yyyy")}` : ""}
+            </span>
+            {upcomingRev && (
+              <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md w-fit">
+                Next: {upcomingRev.calculationType === "PERCENTAGE" ? `${upcomingRev.value}%` : `₹${upcomingRev.value.toLocaleString()}`} ({format(new Date(upcomingRev.effectiveFrom), "dd MMM yyyy")})
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       _id: "isTaxable",
@@ -238,7 +265,19 @@ const AllowanceDeductionList: React.FC = () => {
       label: "Actions",
       align: "right" as const,
       format: (_: unknown, row: AllowanceDeductionMaster) => (
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-1.5">
+          <button
+            onClick={() => setHistoryMaster(row)}
+            className="relative w-9 h-9 flex items-center justify-center rounded-xl hover:bg-primary/10 hover:text-primary text-foreground-secondary transition-all"
+            title="View Rule History"
+          >
+            <History className="w-4 h-4" />
+            {row.revisions && row.revisions.length > 1 && (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary text-white text-[9px] font-black flex items-center justify-center">
+                {row.revisions.length}
+              </span>
+            )}
+          </button>
           <button
             onClick={() => handleEdit(row)}
             className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-primary/10 hover:text-primary text-foreground-secondary transition-all"
@@ -381,6 +420,112 @@ const AllowanceDeductionList: React.FC = () => {
           isLoading={formLoading}
           error={error}
         />
+      </Modal>
+
+      <Modal
+        open={!!historyMaster}
+        onClose={() => setHistoryMaster(null)}
+        title="Component Rule History"
+        maxWidth="lg"
+      >
+        {historyMaster && (
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-muted/40 border border-border/60">
+              <div>
+                <h3 className="text-base font-black text-foreground">{historyMaster.name}</h3>
+                <p className="text-xs font-bold text-foreground-tertiary uppercase tracking-wider">
+                  {historyMaster.code} • {historyMaster.type}
+                </p>
+              </div>
+              {canManage && (
+                <Button
+                  size="sm"
+                  startIcon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    setCurrentMaster({ ...historyMaster, _forceRevision: true } as any);
+                    setError(null);
+                    setHistoryMaster(null);
+                    setIsModalOpen(true);
+                  }}
+                >
+                  Add Revision
+                </Button>
+              )}
+            </div>
+
+            <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+              {(() => {
+                const todayEnd = new Date();
+                todayEnd.setHours(23, 59, 59, 999);
+                const revs =
+                  historyMaster.revisions && historyMaster.revisions.length > 0
+                    ? [...historyMaster.revisions].sort(
+                        (a, b) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime()
+                      )
+                    : [
+                        {
+                          effectiveFrom: historyMaster.effectiveFrom || historyMaster.createdAt,
+                          calculationType: historyMaster.calculationType,
+                          percentageOf: historyMaster.percentageOf,
+                          value: historyMaster.value,
+                          isBalancing: historyMaster.isBalancing,
+                          slabs: historyMaster.slabs,
+                        },
+                      ];
+
+                const currentRevIdx = revs.findIndex((r) => new Date(r.effectiveFrom) <= todayEnd);
+
+                return revs.map((rev, idx) => {
+                  const effDate = new Date(rev.effectiveFrom);
+                  const isUpcoming = effDate > todayEnd;
+                  const isCurrent = idx === currentRevIdx && !isUpcoming;
+
+                  return (
+                    <div
+                      key={rev._id || idx}
+                      className={cn(
+                        "p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3",
+                        isCurrent
+                          ? "bg-success/5 border-success/30"
+                          : isUpcoming
+                            ? "bg-primary/5 border-primary/30"
+                            : "bg-surface border-border/60"
+                      )}
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-base font-black text-foreground">
+                            {rev.calculationType === "PERCENTAGE"
+                              ? `${rev.value}% of ${rev.percentageOf === "BASIC" ? "Basic" : rev.percentageOf === "GROSS" ? "Gross" : "CTC"}`
+                              : rev.calculationType === "SLAB"
+                                ? `Slab (${rev.slabs?.length || 0} tiers)`
+                                : `₹${Number(rev.value || 0).toLocaleString()} Fixed`}
+                          </span>
+                          <span
+                            className={cn(
+                              "px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border",
+                              isUpcoming
+                                ? "bg-primary/10 text-primary border-primary/20"
+                                : isCurrent
+                                  ? "bg-success/10 text-success border-success/20"
+                                  : "bg-muted text-foreground-tertiary border-border"
+                            )}
+                          >
+                            {isUpcoming ? "Upcoming" : isCurrent ? "Current" : "History"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs font-bold text-foreground-secondary">
+                          <Calendar className="w-3.5 h-3.5 text-primary" />
+                          <span>Effective From: {format(effDate, "dd MMM yyyy")}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        )}
       </Modal>
       {ConfirmationDialog}
     </div>

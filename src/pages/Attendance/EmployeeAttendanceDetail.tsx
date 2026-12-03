@@ -455,7 +455,7 @@ const EmployeeAttendanceDetail: React.FC = () => {
         : fullRecords.slice((page - 1) * limit, page * limit);
 
     // Summary statistics
-    const presentDays = fullRecords.filter(r => ['present', 'late', 'half-day'].includes(r.status?.toLowerCase()) || hasPunchData(r)).length;
+    const presentDays = fullRecords.filter(r => ['present', 'late', 'half-day', 'client-visit'].includes(r.status?.toLowerCase()) || hasPunchData(r)).length;
     const lateDays = fullRecords.filter(r => r.isLate).length;
     const absentDays = fullRecords.filter(r => r.status?.toLowerCase() === 'absent' && !hasPunchData(r)).length;
 
@@ -687,6 +687,7 @@ const EmployeeAttendanceDetail: React.FC = () => {
                     absent: "bg-error/10 text-error border-error/20",
                     late: "bg-warning/10 text-warning border-warning/20",
                     "half-day": "bg-blue-500/10 text-blue-600 border-blue-500/20",
+                    "client-visit": "bg-cyan-500/10 text-cyan-600 border-cyan-500/20",
                     "on-leave": "bg-purple-500/10 text-purple-600 border-purple-500/20",
                     holiday: "bg-amber-500/10 text-amber-600 border-amber-500/20",
                     weekend: "bg-slate-500/10 text-slate-600 border-slate-500/20",
@@ -697,7 +698,7 @@ const EmployeeAttendanceDetail: React.FC = () => {
                         "px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider border inline-block text-center min-w-[60px]",
                         variants[statusStr] || "bg-muted text-foreground-tertiary border-border"
                     )}>
-                        {statusStr}
+                        {statusStr.replace(/-/g, " ")}
                     </span>
                 );
             }

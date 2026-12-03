@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Mail, Plus, X, Save, ShieldCheck, Calendar, Info, Layers } from "lucide-react";
+import { Mail, Plus, X, Save, ShieldCheck, Calendar, Info, Layers, Clock } from "lucide-react";
 import Button from "../../../components/common/Button";
 import Input from "../../../components/common/Input/Input";
 import systemSettingsService from "../../../services/systemSettingsService";
@@ -30,6 +30,10 @@ const SystemSettings: React.FC = () => {
     const [newStackName, setNewStackName] = useState("");
     const [newStackValue, setNewStackValue] = useState("");
     const [isSavingStacks, setIsSavingStacks] = useState(false);
+
+    // Attendance Auto-Logout Threshold State
+    const [autoLogoutHours, setAutoLogoutHours] = useState("12");
+    const [isSavingLogoutHours, setIsSavingLogoutHours] = useState(false);
 
     useEffect(() => {
         fetchSettings();
@@ -81,6 +85,12 @@ const SystemSettings: React.FC = () => {
             const stacksSetting = allSettings.find((s: any) => s.key === "system_stacks");
             if (stacksSetting && Array.isArray(stacksSetting.value)) {
                 setStacks(stacksSetting.value);
+            }
+
+            // 5. Shift Auto-Logout Hours Setting
+            const autoLogoutSetting = allSettings.find((s: any) => s.key === "shift_auto_logout_hours");
+            if (autoLogoutSetting && autoLogoutSetting.value !== undefined && autoLogoutSetting.value !== null) {
+                setAutoLogoutHours(String(autoLogoutSetting.value));
             }
         } catch (error) {
             console.error("Error fetching settings:", error);
@@ -219,6 +229,28 @@ const SystemSettings: React.FC = () => {
             toast.error("Failed to save stack settings");
         } finally {
             setIsSavingStacks(false);
+        }
+    };
+
+    const handleSaveAutoLogoutHours = async () => {
+        const hours = Number(autoLogoutHours);
+        if (!Number.isFinite(hours) || hours < 1 || hours > 48) {
+            toast.error("Please enter a valid number of hours between 1 and 48");
+            return;
+        }
+        try {
+            setIsSavingLogoutHours(true);
+            await systemSettingsService.updateSetting({
+                key: "shift_auto_logout_hours",
+                value: hours,
+                description: "Hours after clock-in before an unclosed shift triggers the incomplete shift logout correction popup"
+            });
+            toast.success(`Shift logout threshold saved (${hours} hours)`);
+        } catch (error) {
+            console.error("Error saving shift logout threshold:", error);
+            toast.error("Failed to save shift logout threshold");
+        } finally {
+            setIsSavingLogoutHours(false);
         }
     };
 
@@ -531,6 +563,62 @@ const SystemSettings: React.FC = () => {
                     >
                         <Save className="w-4 h-4 mr-2" />
                         Save Stacks
+                    </Button>
+                </div>
+            </div>
+
+            {/* Card 5: Attendance & Shift Logout Threshold */}
+            <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-hidden">
+                <div className="p-6 border-b border-border bg-muted/20">
+                    <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                        <Clock className="w-5 h-5 text-primary" />
+                        Shift Incomplete Logout Threshold
+                    </h2>
+                    <p className="text-xs text-foreground-tertiary mt-1 font-medium">
+                        Configure how many hours after clock-in an unclosed shift triggers the Incomplete Shift / Logout Correction popup. Supports night shifts crossing midnight.
+                    </p>
+                </div>
+
+                <div className="p-6 space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                        <div className="space-y-1.5">
+                            <label className="text-[10px] font-black uppercase tracking-widest text-foreground-tertiary">
+                                Logout Popup Threshold (Hours)
+                            </label>
+                            <Input
+                                type="number"
+                                min={1}
+                                max={48}
+                                step="0.5"
+                                placeholder="e.g. 12 or 18"
+                                value={autoLogoutHours}
+                                onChange={(e) => setAutoLogoutHours(e.target.value)}
+                            />
+                            <p className="text-[11px] text-foreground-tertiary">
+                                Default is <strong>12 hours</strong>. For example, if set to <strong>12</strong>, an employee who clocks in at 8:00 PM will stay active past midnight and only see the logout correction popup if they still haven&apos;t clocked out by 8:00 AM (+12h).
+                            </p>
+                        </div>
+
+                        <div className="p-4 bg-primary/5 border border-primary/20 rounded-xl flex items-start gap-3">
+                            <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                            <div className="text-xs text-foreground-secondary leading-relaxed">
+                                <p className="font-bold text-foreground mb-1">How it works</p>
+                                <p>
+                                    Setting this to <strong>{autoLogoutHours || 12} hours</strong> allows both day shifts and overnight night shifts to clock out normally without being blocked at 12:00 AM midnight.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="p-6 bg-muted/30 border-t border-border flex justify-end">
+                    <Button
+                        onClick={handleSaveAutoLogoutHours}
+                        isLoading={isSavingLogoutHours}
+                        className="min-w-[160px] rounded-xl font-bold uppercase tracking-wider text-[10px]"
+                    >
+                        <Save className="w-4 h-4 mr-2" />
+                        Save Threshold
                     </Button>
                 </div>
             </div>

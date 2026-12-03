@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -27,7 +27,7 @@ type FormData = z.infer<typeof schema>;
 
 interface SalaryConfigFormProps {
   initialValues?: Partial<SalaryConfig>;
-  onSubmit: (data: FormData) => void;
+  onSubmit: (data: FormData & { saveAsRevision?: boolean }) => void;
   onCancel: () => void;
   isLoading?: boolean;
   error?: string | string[] | null;
@@ -46,11 +46,36 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
   const [previewData, setPreviewData] = useState<any>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
+  const initialEffectiveStr = initialValues?.effectiveFrom
+    ? new Date(initialValues.effectiveFrom).toISOString().split('T')[0]
+    : "";
+  const previousEffectiveFrom = (initialValues as any)?.previousEffectiveFrom
+    ? new Date((initialValues as any).previousEffectiveFrom).toISOString().split('T')[0]
+    : "";
+  const initialCTC = initialValues?.monthlyCTC || 0;
+  const [saveAsRevision, setSaveAsRevision] = useState<boolean>(false);
+  const lastAutoCTC = useRef<number | null>(initialValues?._id ? Number(initialCTC) : null);
+
+  const getNextDayStr = (dateStr: string) => {
+    if (!dateStr) return "";
+    const d = new Date(`${dateStr}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().split('T')[0];
+  };
+
+  const defaultEffectiveDate = initialValues?.effectiveFrom
+    ? new Date(initialValues.effectiveFrom).toISOString().split('T')[0]
+    : previousEffectiveFrom
+      ? getNextDayStr(previousEffectiveFrom)
+      : new Date().toISOString().split('T')[0];
+
   const {
     register,
     control,
     handleSubmit,
     setValue,
+    setError,
+    clearErrors,
     watch,
     formState: { errors }
   } = useForm<FormData>({
@@ -58,7 +83,7 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
     defaultValues: {
       employeeId: typeof initialValues?.employeeId === 'string' ? initialValues.employeeId : (initialValues?.employeeId as any)?._id || "",
       monthlyCTC: initialValues?.monthlyCTC || 0,
-      effectiveFrom: initialValues?.effectiveFrom ? new Date(initialValues.effectiveFrom).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+      effectiveFrom: defaultEffectiveDate,
       isActive: initialValues?.isActive ?? true,
       items: initialValues?.items?.map(i => ({
         masterId: typeof i.masterId === 'string' ? i.masterId : (i.masterId as any)?._id,
@@ -105,6 +130,65 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
   const formItems = watch("items");
   const monthlyCTC = watch("monthlyCTC");
   const employeeId = watch("employeeId");
+  const effectiveFrom = watch("effectiveFrom");
+
+  useEffect(() => {
+    if (!initialValues?._id) return;
+    if (
+      (initialEffectiveStr && effectiveFrom !== initialEffectiveStr) ||
+      Number(monthlyCTC) !== Number(initialCTC)
+    ) {
+      setSaveAsRevision(true);
+    }
+  }, [effectiveFrom, monthlyCTC, initialEffectiveStr, initialCTC, initialValues?._id]);
+
+  const referencePrevDate = saveAsRevision
+    ? initialEffectiveStr
+    : !initialValues?._id && previousEffectiveFrom
+      ? previousEffectiveFrom
+      : "";
+  const minRevisionDate = referencePrevDate ? getNextDayStr(referencePrevDate) : "";
+
+  // Auto-populate component values whenever Monthly (CTC) is changed
+  useEffect(() => {
+    if (fetchingData || !employeeId || monthlyCTC === undefined || isNaN(monthlyCTC) || Number(monthlyCTC) <= 0) return;
+    if (lastAutoCTC.current === Number(monthlyCTC)) return;
+
+    const timeoutId = setTimeout(async () => {
+      try {
+        lastAutoCTC.current = Number(monthlyCTC);
+        setPreviewLoading(true);
+        const currentItems = watch("items") || [];
+        const resetItems = currentItems.map((i) => ({ ...i, overrideValue: null }));
+        const res = await payrollService.previewSalaryConfig({
+          employeeId,
+          monthlyCTC: Number(monthlyCTC),
+          items: resetItems,
+        });
+
+        const calcMap = new Map<string, number>();
+        (res.data?.items || []).forEach((calcItem: any) => {
+          if (calcItem.masterId) {
+            calcMap.set(String(calcItem.masterId), Math.round(Number(calcItem.amount || 0)));
+          }
+        });
+
+        const updatedItems = currentItems.map((item) =>
+          item.isActive && calcMap.has(item.masterId)
+            ? { ...item, overrideValue: calcMap.get(item.masterId)! }
+            : item
+        );
+        setValue("items", updatedItems);
+        setPreviewData(res.data);
+      } catch (err) {
+        console.error("Failed to auto-calculate components:", err);
+      } finally {
+        setPreviewLoading(false);
+      }
+    }, 450);
+
+    return () => clearTimeout(timeoutId);
+  }, [employeeId, monthlyCTC, fetchingData, setValue, watch]);
 
   useEffect(() => {
     if (!employeeId || monthlyCTC === undefined || isNaN(monthlyCTC)) return;
@@ -140,7 +224,15 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
   }
 
   const onFormSubmit = (values: FormData) => {
-    onSubmit(values);
+    if (minRevisionDate && values.effectiveFrom < minRevisionDate) {
+      setError("effectiveFrom", {
+        type: "manual",
+        message: `New revision Effective From must be after ${referencePrevDate} (cannot be the same or earlier date).`,
+      });
+      return;
+    }
+    clearErrors("effectiveFrom");
+    onSubmit({ ...values, saveAsRevision });
   };
 
   return (
@@ -191,9 +283,10 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
         <Input
           label="Effective From"
           type="date"
+          min={minRevisionDate || undefined}
           {...register("effectiveFrom")}
           error={!!errors.effectiveFrom}
-          helperText={errors.effectiveFrom?.message}
+          helperText={errors.effectiveFrom?.message || (minRevisionDate ? `Must be on or after ${minRevisionDate}` : undefined)}
           startAdornment={<Calendar className="w-4 h-4" />}
           required
         />
@@ -213,6 +306,25 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
           </label>
         </div>
       </div>
+
+      {initialValues?._id && (
+        <label className="flex items-start gap-3 p-4 rounded-2xl bg-primary/5 border border-primary/20 cursor-pointer hover:bg-primary/10 transition-colors">
+          <input
+            type="checkbox"
+            checked={saveAsRevision}
+            onChange={(e) => setSaveAsRevision(e.target.checked)}
+            className="mt-0.5 w-4 h-4 text-primary rounded border-border focus:ring-primary cursor-pointer"
+          />
+          <div className="text-xs leading-relaxed">
+            <span className="font-black text-foreground uppercase tracking-wide block">
+              Save as New Salary Revision (Keep previous salary in history)
+            </span>
+            <span className="text-foreground-secondary font-medium">
+              When checked, the previous configuration (₹{initialCTC.toLocaleString()}) stays in History and applies to months before the new Effective From date. Uncheck only if fixing a typo on the same record.
+            </span>
+          </div>
+        </label>
+      )}
 
       <div className="space-y-4 pt-4">
         <div className="flex items-center justify-between px-1">
@@ -364,7 +476,11 @@ const SalaryConfigForm: React.FC<SalaryConfigFormProps> = ({
           Cancel
         </Button>
         <Button type="submit" isLoading={isLoading}>
-          {initialValues?._id ? "Update Configuration" : "Save Configuration"}
+          {initialValues?._id
+            ? saveAsRevision
+              ? "Save New Revision"
+              : "Update Configuration"
+            : "Save Configuration"}
         </Button>
       </div>
     </form>

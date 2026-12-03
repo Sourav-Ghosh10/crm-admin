@@ -18,6 +18,21 @@ export interface AllowanceDeductionMaster {
   isTaxable: boolean;
   isActive: boolean;
   displayOrder: number;
+  effectiveFrom?: string;
+  revisions?: Array<{
+    _id?: string;
+    effectiveFrom: string;
+    calculationType: 'FIXED' | 'PERCENTAGE' | 'SLAB';
+    percentageOf?: 'CTC' | 'BASIC' | 'GROSS';
+    value: number;
+    slabs?: Array<{
+      minAmount: number;
+      maxAmount: number | null;
+      fixedAmount: number;
+    }>;
+    isBalancing?: boolean;
+    isTaxable?: boolean;
+  }>;
   createdAt: string;
   updatedAt: string;
 }
@@ -206,6 +221,21 @@ const payrollService = {
   deletePayslip: async (id: string) => {
     const response = await api.delete<{ success: boolean; message: string }>(`/payroll/payslips/${id}`);
     return response.data;
+  },
+
+  downloadPayslipPdf: async (id: string, fallbackFilename = 'Payslip.pdf') => {
+    const response = await api.get(`/payroll/payslips/${id}/pdf`, {
+      responseType: 'blob',
+    });
+    const blob = new Blob([response.data], { type: 'application/pdf' });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', fallbackFilename);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
   },
 };
 

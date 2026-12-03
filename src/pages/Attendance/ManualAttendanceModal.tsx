@@ -116,7 +116,7 @@ export const ManualAttendanceModal: React.FC<ManualAttendanceModalProps> = ({
             }
 
             const recStatus = (rec.status || "present").toLowerCase();
-            if (["present", "late", "half-day", "absent", "on-leave", "holiday", "weekend"].includes(recStatus)) {
+            if (["present", "late", "half-day", "absent", "on-leave", "holiday", "weekend", "client-visit"].includes(recStatus)) {
                 setStatus(recStatus);
             } else {
                 setStatus("present");
@@ -215,9 +215,11 @@ export const ManualAttendanceModal: React.FC<ManualAttendanceModalProps> = ({
             return;
         }
 
-        // If not absent and clock-in is missing
-        if (status !== "absent" && !checkInTime) {
-            toast.error("Please enter a clock-in time, or mark the status as Absent.");
+        const requiresClockIn = ["present", "late", "half-day"].includes(status);
+
+        // If clock-in is required and missing
+        if (requiresClockIn && !checkInTime) {
+            toast.error("Please enter a clock-in time, or select Client Visit / On Leave / Absent.");
             return;
         }
 
@@ -239,12 +241,15 @@ export const ManualAttendanceModal: React.FC<ManualAttendanceModalProps> = ({
                     remarks: remarks.trim() || "Marked absent by admin",
                 });
             } else {
-                // Build ISO strings anchored to employee's timezone
-                const checkInDateObj = getZonedDate(date, checkInTime, employeeTimezone);
-                const checkInIso = checkInDateObj.toISOString();
+                // Build ISO strings anchored to employee's timezone if provided
+                let checkInIso: string | null = null;
+                if (checkInTime) {
+                    const checkInDateObj = getZonedDate(date, checkInTime, employeeTimezone);
+                    checkInIso = checkInDateObj.toISOString();
+                }
 
                 let checkOutIso: string | null = null;
-                if (!isWorking && checkOutTime) {
+                if (checkInTime && !isWorking && checkOutTime) {
                     const checkOutDateStr = isOvernight
                         ? format(addDays(parse(date, "yyyy-MM-dd", new Date()), 1), "yyyy-MM-dd")
                         : date;
@@ -255,10 +260,10 @@ export const ManualAttendanceModal: React.FC<ManualAttendanceModalProps> = ({
                 await attendanceService.manualUpdate({
                     employeeId,
                     date,
-                    checkInTime: checkInIso,
-                    checkOutTime: isWorking ? null : checkOutIso,
+                    ...(checkInIso ? { checkInTime: checkInIso } : {}),
+                    ...(checkInIso ? { checkOutTime: isWorking ? null : checkOutIso } : {}),
                     status,
-                    remarks: remarks.trim() || undefined,
+                    remarks: remarks.trim() || (status === "client-visit" ? "Client visit" : undefined),
                 });
             }
 
@@ -409,6 +414,7 @@ export const ManualAttendanceModal: React.FC<ManualAttendanceModalProps> = ({
                                 { value: "present", label: "Present" },
                                 { value: "late", label: "Late" },
                                 { value: "half-day", label: "Half Day" },
+                                { value: "client-visit", label: "Client Visit" },
                                 { value: "absent", label: "Absent" },
                                 { value: "on-leave", label: "On Leave" },
                                 { value: "weekend", label: "Weekend / Off Day" },
@@ -417,6 +423,15 @@ export const ManualAttendanceModal: React.FC<ManualAttendanceModalProps> = ({
                         />
                     </div>
                 </div>
+
+                {status === "client-visit" && (
+                    <div className="p-3.5 bg-cyan-500/10 border border-cyan-500/20 rounded-2xl text-cyan-700 flex items-start gap-2.5 animate-in fade-in">
+                        <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                        <div className="text-xs leading-relaxed font-medium">
+                            Marking as <strong className="font-bold">Client Visit</strong> records the employee as working off-site with a client. Clock-in / clock-out times below are optional.
+                        </div>
+                    </div>
+                )}
 
                 {status === "absent" ? (
                     <div className="p-3.5 bg-error/10 border border-error/20 rounded-2xl text-error flex items-start gap-2.5 animate-in fade-in">
@@ -443,7 +458,7 @@ export const ManualAttendanceModal: React.FC<ManualAttendanceModalProps> = ({
                                     value={checkInTime}
                                     onChange={(e) => setCheckInTime(e.target.value)}
                                     className="rounded-xl border-border/70 text-sm font-mono font-bold h-10 w-full bg-surface text-center"
-                                    required={status !== "absent"}
+                                    required={["present", "late", "half-day"].includes(status)}
                                 />
                                 <p className="text-[10px] text-foreground-tertiary text-center">
                                     Timezone: {employeeTimezone}

@@ -6,7 +6,9 @@ import {
   User as UserIcon,
   CreditCard,
   History,
+  Plus,
 } from "lucide-react";
+import Button from "../../../components/common/Button";
 import { cn } from "../../../lib/utils";
 import Table from "../../../components/common/Table";
 import payrollService, { type SalaryConfig, type AllowanceDeductionMaster } from "../../../services/payrollService";
@@ -41,6 +43,9 @@ const SalaryConfigList: React.FC = () => {
   const [isFormLoading, setIsFormLoading] = useState(false);
   const [formError, setFormError] = useState<string | string[] | null>(null);
 
+  // History Modal State
+  const [historyRow, setHistoryRow] = useState<any | null>(null);
+
   const { hasPermission: canManage } = usePermissions(PERMISSIONS.PAYROLL_MANAGE);
 
   const fetchConfigs = useCallback(
@@ -73,22 +78,36 @@ const SalaryConfigList: React.FC = () => {
         });
 
         const configsData = configResponse.data || [];
+        const todayEnd = new Date();
+        todayEnd.setHours(23, 59, 59, 999);
 
-        // 4. Map configs back to users. If no config exists, create a dummy "UNSET" one
+        // 4. Map configs back to users. Support multiple revisions & upcoming effective dates.
         const mergedConfigs: any[] = users.map(user => {
-          // Find if user has a config
-          const userConfig = configsData.find((c: any) => 
-            (typeof c.employeeId === 'object' ? c.employeeId._id : c.employeeId) === user._id
-          );
+          const empConfigs = configsData
+            .filter((c: any) =>
+              (typeof c.employeeId === 'object' ? c.employeeId._id : c.employeeId) === user._id
+            )
+            .sort((a: any, b: any) => {
+              const diff = new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime();
+              if (diff !== 0) return diff;
+              return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+            });
 
-          if (userConfig) {
-            // Replace the populated employeeId with the full user object from our users array
+          if (empConfigs.length > 0) {
+            // Current effective config (effectiveFrom <= today), fallback to earliest upcoming if none yet
+            const effectiveNow = empConfigs.find((c: any) => new Date(c.effectiveFrom) <= todayEnd);
+            const upcomingList = empConfigs
+              .filter((c: any) => new Date(c.effectiveFrom) > todayEnd)
+              .sort((a: any, b: any) => new Date(a.effectiveFrom).getTime() - new Date(b.effectiveFrom).getTime());
+
+            const displayConfig = effectiveNow || empConfigs[empConfigs.length - 1];
             return {
-              ...userConfig,
-              employeeId: user
+              ...displayConfig,
+              employeeId: user,
+              _history: empConfigs,
+              _upcomingConfig: upcomingList[0] || null,
             };
           } else {
-            // Return dummy "UNSET" config structure
             return {
               _id: `unset-${user._id}`,
               employeeId: user,
@@ -96,15 +115,19 @@ const SalaryConfigList: React.FC = () => {
               effectiveFrom: null,
               isActive: false,
               items: [],
-              isUnset: true
+              isUnset: true,
+              _history: [],
+              _upcomingConfig: null,
             };
           }
         });
 
-        // If filtering by active/inactive configs, we might want to hide users? 
-        // But the user requested "all employee name show here".
-        // Let's just show all employees. If statusFilter is active, it only fetches active configs.
         setConfigs(mergedConfigs);
+        setHistoryRow((prev: any) => {
+          if (!prev) return null;
+          const prevUid = typeof prev.employeeId === 'object' ? prev.employeeId._id : prev.employeeId;
+          return mergedConfigs.find((m) => m.employeeId._id === prevUid) || null;
+        });
         
       } catch (error) {
         console.error("Failed to fetch salary configs:", error);
@@ -137,10 +160,11 @@ const SalaryConfigList: React.FC = () => {
     try {
       setIsFormLoading(true);
       setFormError(null);
-      if (currentConfig?._id) {
-        await payrollService.updateSalaryConfig(currentConfig._id, data);
+      const { saveAsRevision, ...payload } = data;
+      if (currentConfig?._id && !saveAsRevision) {
+        await payrollService.updateSalaryConfig(currentConfig._id, payload);
       } else {
-        await payrollService.createSalaryConfig(data);
+        await payrollService.createSalaryConfig(payload);
       }
       setIsModalOpen(false);
       fetchConfigs(page);
@@ -222,9 +246,16 @@ const SalaryConfigList: React.FC = () => {
         if (row.isUnset) return <span className="text-foreground-tertiary text-lg font-black">—</span>;
         const displayVal = val || row.basicSalary || 0;
         return (
-          <div className="flex items-center gap-2">
-            <CreditCard className="w-4 h-4 text-success" />
-            <span className="font-black text-foreground text-lg">₹{displayVal.toLocaleString()}</span>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-success" />
+              <span className="font-black text-foreground text-lg">₹{displayVal.toLocaleString()}</span>
+            </div>
+            {row._upcomingConfig && (
+              <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md w-fit">
+                Next: ₹{(row._upcomingConfig.monthlyCTC || 0).toLocaleString()} ({format(new Date(row._upcomingConfig.effectiveFrom), "dd MMM yyyy")})
+              </span>
+            )}
           </div>
         );
       },
@@ -308,11 +339,23 @@ const SalaryConfigList: React.FC = () => {
           );
         }
         return (
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex items-center justify-end gap-1.5">
+          <button
+            onClick={() => setHistoryRow(row)}
+            className="relative w-9 h-9 flex items-center justify-center rounded-xl hover:bg-primary/10 hover:text-primary text-foreground-secondary transition-all"
+            title="View Salary History"
+          >
+            <History className="w-4 h-4" />
+            {row._history && row._history.length > 1 && (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary text-white text-[9px] font-black flex items-center justify-center">
+                {row._history.length}
+              </span>
+            )}
+          </button>
           <button
             onClick={() => handleEdit(row)}
             className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-primary/10 hover:text-primary text-foreground-secondary transition-all"
-            title="Edit Configuration"
+            title="Edit / Revise Salary"
           >
             <Edit className="w-4 h-4" />
           </button>
@@ -421,6 +464,143 @@ const SalaryConfigList: React.FC = () => {
           isLoading={isFormLoading}
           error={formError}
         />
+      </Modal>
+
+      <Modal
+        open={!!historyRow}
+        onClose={() => setHistoryRow(null)}
+        title="Salary Revision History"
+        maxWidth="lg"
+      >
+        {historyRow && (
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-muted/40 border border-border/60">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center border border-primary/20">
+                  <UserIcon className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-foreground">
+                    {historyRow.employeeId?.personalInfo?.firstName} {historyRow.employeeId?.personalInfo?.lastName}
+                  </h3>
+                  <p className="text-xs font-bold text-foreground-tertiary">
+                    {historyRow.employeeId?.employeeId || historyRow._id?.slice(-6).toUpperCase()}
+                  </p>
+                </div>
+              </div>
+              {canManage && (
+                <Button
+                  size="sm"
+                  startIcon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    const baseItems = historyRow.items || [];
+                    const latestHistoryEff = historyRow._history?.[0]?.effectiveFrom || historyRow.effectiveFrom;
+                    setCurrentConfig({
+                      employeeId: historyRow.employeeId._id,
+                      monthlyCTC: historyRow.monthlyCTC,
+                      isActive: true,
+                      items: baseItems,
+                      previousEffectiveFrom: latestHistoryEff,
+                    } as any);
+                    setFormError(null);
+                    setHistoryRow(null);
+                    setIsModalOpen(true);
+                  }}
+                >
+                  Add Revision
+                </Button>
+              )}
+            </div>
+
+            <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+              {(historyRow._history || []).map((rev: any) => {
+                const todayEnd = new Date();
+                todayEnd.setHours(23, 59, 59, 999);
+                const effDate = new Date(rev.effectiveFrom);
+                const isUpcoming = effDate > todayEnd;
+                const isCurrent = rev._id === historyRow._id && !isUpcoming;
+
+                return (
+                  <div
+                    key={rev._id}
+                    className={cn(
+                      "p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4",
+                      isCurrent
+                        ? "bg-success/5 border-success/30"
+                        : isUpcoming
+                          ? "bg-primary/5 border-primary/30"
+                          : "bg-surface border-border/60"
+                    )}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-lg font-black text-foreground">
+                          ₹{(rev.monthlyCTC || rev.basicSalary || 0).toLocaleString()}
+                        </span>
+                        <span className={cn(
+                          "px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border",
+                          isUpcoming
+                            ? "bg-primary/10 text-primary border-primary/20"
+                            : isCurrent
+                              ? "bg-success/10 text-success border-success/20"
+                              : "bg-muted text-foreground-tertiary border-border"
+                        )}>
+                          {isUpcoming ? "Upcoming" : isCurrent ? "Current" : "History"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs font-bold text-foreground-secondary">
+                        <Calendar className="w-3.5 h-3.5 text-primary" />
+                        <span>Effective From: {format(effDate, "dd MMM yyyy")}</span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {(rev.items || []).filter((i: any) => i.isActive).map((item: any, idx: number) => {
+                          const master = item.masterId as AllowanceDeductionMaster;
+                          return (
+                            <span
+                              key={idx}
+                              className={cn(
+                                "px-2 py-0.5 rounded-md text-[9px] font-bold uppercase border",
+                                (master?.type as string) === "ALLOWANCE"
+                                  ? "bg-success/5 text-success border-success/10"
+                                  : "bg-error/5 text-error border-error/10"
+                              )}
+                            >
+                              {master?.code || "???"}: {item.overrideValue != null ? `₹${item.overrideValue}` : "Default"}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {canManage && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          onClick={() => {
+                            setHistoryRow(null);
+                            handleEdit({ ...rev, employeeId: historyRow.employeeId });
+                          }}
+                          className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-primary/10 hover:text-primary text-foreground-secondary transition-all"
+                          title="Edit this entry"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(rev)}
+                          className="w-9 h-9 flex items-center justify-center rounded-xl hover:bg-error/10 hover:text-error text-foreground-secondary transition-all"
+                          title="Delete this entry"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </Modal>
 
       {ConfirmationDialog}

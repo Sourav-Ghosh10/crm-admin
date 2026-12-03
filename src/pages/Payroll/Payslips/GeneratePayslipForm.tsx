@@ -343,7 +343,7 @@ const GeneratePayslipForm: React.FC<GeneratePayslipFormProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between px-2">
                 <h4 className="text-xs font-bold text-success uppercase tracking-wider">Earnings</h4>
-                <span className="text-sm font-black text-success">₹{previewData.grossEarnings}</span>
+                <span className="text-sm font-black text-success">₹{Math.round(Number(previewData.grossEarnings || 0))}</span>
               </div>
               <div className="bg-surface border border-border/50 rounded-xl overflow-hidden divide-y divide-border/50">
                 {previewData.items.filter((i: any) => i.type === 'ALLOWANCE').map((item: any) => (
@@ -373,7 +373,7 @@ const GeneratePayslipForm: React.FC<GeneratePayslipFormProps> = ({
                         </div>
                       ) : (
                         <>
-                          <span className="font-bold">₹{item.amount}</span>
+                          <span className="font-bold">₹{Math.round(Number(item.amount || 0))}</span>
                           {item.masterId && (
                             <div className="flex items-center gap-1">
                               <button 
@@ -406,7 +406,7 @@ const GeneratePayslipForm: React.FC<GeneratePayslipFormProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between px-2">
                 <h4 className="text-xs font-bold text-error uppercase tracking-wider">Deductions</h4>
-                <span className="text-sm font-black text-error">₹{previewData.totalDeductions}</span>
+                <span className="text-sm font-black text-error">₹{Math.round(Number(previewData.totalDeductions || 0))}</span>
               </div>
               <div className="bg-surface border border-border/50 rounded-xl overflow-hidden divide-y divide-border/50">
                 {previewData.items.filter((i: any) => i.type === 'DEDUCTION').map((item: any) => (
@@ -436,7 +436,7 @@ const GeneratePayslipForm: React.FC<GeneratePayslipFormProps> = ({
                         </div>
                       ) : (
                         <>
-                          <span className="font-bold">₹{item.amount}</span>
+                          <span className="font-bold">₹{Math.round(Number(item.amount || 0))}</span>
                           <div className="flex items-center gap-1">
                             <button 
                               type="button" 
@@ -471,7 +471,7 @@ const GeneratePayslipForm: React.FC<GeneratePayslipFormProps> = ({
           
           <div className="mt-4 p-4 rounded-xl bg-surface border-2 border-primary/20 flex items-center justify-between">
             <span className="font-black tracking-tighter text-foreground">NET PAY</span>
-            <span className="text-xl font-black text-primary">₹{previewData.netPay}</span>
+            <span className="text-xl font-black text-primary">₹{Math.round(Number(previewData.netPay || 0))}</span>
           </div>
         </div>
       )}
