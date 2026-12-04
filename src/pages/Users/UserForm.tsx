@@ -677,11 +677,10 @@ const EmploymentCard: React.FC<CardProps & {
   roles?: Role[];
   users: User[];
   currentUserId?: string;
-  setValue: UseFormSetValue<UserFormValues>;
   onSearchUsers?: (search: string) => void;
   onLoadMoreUsers?: () => void;
   isUsersLoadingMore?: boolean;
-}> = ({ control, locations, departments, designations, roles = [], users, currentUserId, setValue, onSearchUsers, onLoadMoreUsers, isUsersLoadingMore }) => {
+}> = ({ control, locations, departments, designations, roles = [], users, currentUserId, onSearchUsers, onLoadMoreUsers, isUsersLoadingMore }) => {
   const [selectedRoleId, setSelectedRoleId] = React.useState<string>("");
   const [managerSearch, setManagerSearch] = React.useState("");
   const lastSearchRef = React.useRef("");
@@ -840,10 +839,6 @@ const EmploymentCard: React.FC<CardProps & {
                   helperText={error?.message}
                   onChange={(value) => {
                     field.onChange(value);
-                    const selectedLoc = locations.find(l => l.name === value);
-                    if (selectedLoc?.timezone) {
-                      setValue("employment.timezone", selectedLoc.timezone);
-                    }
                   }}
                 />
               )}
@@ -1872,7 +1867,6 @@ const UserForm: React.FC<UserFormProps> = ({
             roles={roles}
             users={users}
             currentUserId={initialValues?._id || initialValues?.id}
-            setValue={setValue}
             onSearchUsers={onSearchUsers}
             onLoadMoreUsers={onLoadMoreUsers}
             isUsersLoadingMore={isUsersLoadingMore}
