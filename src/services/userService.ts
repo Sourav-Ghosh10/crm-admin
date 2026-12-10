@@ -11,6 +11,26 @@ export interface EmployeePresence {
   lastActiveAt: string | null;
 }
 
+export interface UserDocumentItem {
+  _id: string;
+  userId: string;
+  title: string;
+  category: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  uploadedBy?: {
+    _id: string;
+    employeeId?: string;
+    personalInfo?: {
+      firstName?: string;
+      lastName?: string;
+    };
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface TimezoneSummaryItem {
   timezone: string;
   count: number;
@@ -208,5 +228,40 @@ export const userService = {
   adjustTimezoneHours: async (payload: AdjustTimezoneHoursPayload): Promise<AdjustTimezoneHoursResponse> => {
     const response = await api.post<AdjustTimezoneHoursResponse>("/users/adjust-timezone-hours", payload);
     return response.data;
+  },
+
+  getDocuments: async (userId: string): Promise<UserDocumentItem[]> => {
+    const response = await api.get<{ success: boolean; data: UserDocumentItem[] }>(`/users/${userId}/documents`);
+    return response.data?.data || [];
+  },
+
+  uploadDocument: async (
+    userId: string,
+    file: File,
+    title?: string,
+    category?: string
+  ): Promise<UserDocumentItem> => {
+    const formData = new FormData();
+    formData.append("document", file);
+    if (title) formData.append("title", title);
+    if (category) formData.append("category", category);
+    const response = await api.post<{ success: boolean; data: UserDocumentItem }>(
+      `/users/${userId}/documents`,
+      formData,
+      { headers: { "Content-Type": "multipart/form-data" } }
+    );
+    return response.data?.data;
+  },
+
+  downloadDocument: async (userId: string, docId: string, preview = false): Promise<Blob> => {
+    const response = await api.get<Blob>(`/users/${userId}/documents/${docId}/download`, {
+      params: preview ? { preview: 1 } : undefined,
+      responseType: "blob",
+    });
+    return response.data;
+  },
+
+  deleteDocument: async (userId: string, docId: string): Promise<void> => {
+    await api.delete(`/users/${userId}/documents/${docId}`);
   },
 };

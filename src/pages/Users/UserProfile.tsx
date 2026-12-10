@@ -17,6 +17,7 @@ import {
   User as UserIcon,
   WifiOff,
   History,
+  FileText,
 } from "lucide-react";
 import type { User } from "../../types/user.types";
 import Button from "../../components/common/Button";
@@ -29,6 +30,7 @@ import type { EmployeePresence } from "../../services/userService";
 import { usePermissions } from "../../hooks/usePermissions";
 import { PERMISSIONS } from "../../config/permissions";
 import { useAppSelector } from "../../store/hooks";
+import { UserDocumentsPanel } from "../../components/features/users/UserDocumentsModal";
 
 // ─── Presence helpers ───────────────────────────────────────────────
 const ONLINE_THRESHOLD_MS = 3 * 60 * 1000; // 3 minutes
@@ -718,6 +720,22 @@ const UserProfile: React.FC = () => {
               </CardContent>
             </Card>
           </div>
+
+          {/* Employee Documents */}
+          <Card variant="bordered" className="rounded-[2.5rem] border-primary/10 shadow-md bg-surface">
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-6">
+                <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black tracking-tight text-foreground">Employee Documents</h3>
+                  <p className="text-xs text-foreground-tertiary">Upload, preview, download, or manage employee files</p>
+                </div>
+              </div>
+              <UserDocumentsPanel userId={user._id} canManage={canEdit || isSelf} />
+            </div>
+          </Card>
         </div>
       </div>
     </div>

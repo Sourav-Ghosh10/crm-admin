@@ -12,6 +12,8 @@ import {
   Lock,
   Clock,
   Globe,
+  FileText,
+  MoreVertical,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { User, UserFilters, EmploymentType } from "../../types/user.types";
@@ -42,6 +44,7 @@ import { useAppSelector } from "../../store/hooks";
 import { SearchInput } from "../../components/common/Search/SearchInput";
 import { usePermissions } from "../../hooks/usePermissions";
 import { PERMISSIONS } from "../../config/permissions";
+import UserDocumentsModal from "../../components/features/users/UserDocumentsModal";
 
 // ─── Presence helpers ───────────────────────────────────────────────
 const ONLINE_THRESHOLD_MS = 3 * 60 * 1000; // 3 minutes
@@ -163,6 +166,30 @@ const UserList: React.FC = () => {
   const [totalPages, setTotalPages] = useState(0);
 
   // Password change modal state
+  const [documentsModalUser, setDocumentsModalUser] = useState<User | null>(null);
+  const [actionMenu, setActionMenu] = useState<{
+    user: User;
+    top: number;
+    right: number;
+    openUp: boolean;
+    isSelf: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!actionMenu) return;
+    const closeMenu = () => setActionMenu(null);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActionMenu(null);
+    };
+    window.addEventListener("click", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("click", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [actionMenu]);
   const [passwordModalUser, setPasswordModalUser] = useState<User | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -654,75 +681,39 @@ const UserList: React.FC = () => {
           )
         );
 
+        const isMenuOpen = actionMenu?.user._id === row._id;
+
         return (
-          <div className="flex items-center justify-center gap-2 pr-2">
+          <div className="flex items-center justify-center">
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => navigate(`/users/${row._id}`)}
-              className="w-9 h-9 rounded-xl hover:bg-primary/10 hover:text-primary text-foreground-secondary transition-all group"
-              title="View Insight"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isMenuOpen) {
+                  setActionMenu(null);
+                  return;
+                }
+                const rect = e.currentTarget.getBoundingClientRect();
+                const openUp = window.innerHeight - rect.bottom < 250;
+                setActionMenu({
+                  user: row,
+                  top: openUp ? rect.top - 6 : rect.bottom + 6,
+                  right: Math.max(12, window.innerWidth - rect.right),
+                  openUp,
+                  isSelf,
+                });
+              }}
+              className={cn(
+                "w-9 h-9 rounded-xl hover:bg-muted text-foreground-secondary transition-all",
+                isMenuOpen && "bg-muted text-foreground"
+              )}
+              title="Actions"
+              aria-label="Actions"
             >
-              <Eye className="w-4 h-4 group-hover:scale-110 transition-transform" />
+              <MoreVertical className="w-4 h-4" />
             </Button>
-
-            {canEdit && !isSelf && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => handleEditUser(row)}
-                className="w-9 h-9 rounded-xl hover:bg-accent/10 hover:text-foreground text-foreground-secondary transition-all group"
-                title="Modify"
-              >
-                <Edit className="w-4 h-4 group-hover:scale-110 transition-transform" />
-              </Button>
-            )}
-
-            {canEdit && !isSelf && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => handleOpenPasswordModal(row)}
-                className="w-9 h-9 rounded-xl hover:bg-amber-500/10 hover:text-amber-600 text-foreground-secondary transition-all group"
-                title="Change Password"
-              >
-                <KeyRound className="w-4 h-4 group-hover:scale-110 transition-transform" />
-              </Button>
-            )}
-
-            {canDelete && !isSelf && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => handleToggleStatus(row)}
-                className={cn(
-                  "w-9 h-9 rounded-xl transition-all group",
-                  row.isActive
-                    ? "hover:bg-warning/10 hover:text-warning text-foreground-secondary"
-                    : "hover:bg-success/10 hover:text-success text-foreground-secondary"
-                )}
-                title={row.isActive ? "Deactivate User" : "Activate User"}
-              >
-                {row.isActive ? (
-                  <UserX className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                ) : (
-                  <UserCheck className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                )}
-              </Button>
-            )}
-
-          {canManageSchedule && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => handleResetIndividualRoster(row)}
-              className="w-9 h-9 rounded-xl hover:bg-primary/10 hover:text-primary text-foreground-secondary transition-all group"
-              title="Reset Roster"
-            >
-              <RefreshCw className="w-4 h-4 group-hover:rotate-180 transition-transform duration-500" />
-            </Button>
-          )}
-        </div>
+          </div>
         );
       },
     },
@@ -1181,6 +1172,128 @@ const UserList: React.FC = () => {
       </Modal>
 
       {ConfirmationDialog}
+
+      <UserDocumentsModal
+        isOpen={Boolean(documentsModalUser)}
+        onClose={() => setDocumentsModalUser(null)}
+        user={documentsModalUser}
+        canManage={canEdit}
+      />
+
+      {actionMenu && (
+        <div
+          style={{
+            top: actionMenu.top,
+            right: actionMenu.right,
+            transform: actionMenu.openUp ? "translateY(-100%)" : undefined,
+          }}
+          className="fixed z-50 w-52 bg-surface border border-border rounded-xl shadow-2xl py-1.5 animate-in fade-in zoom-in-95 duration-150"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const target = actionMenu.user;
+              setActionMenu(null);
+              navigate(`/users/${target._id}`);
+            }}
+            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-foreground hover:bg-primary/10 hover:text-primary transition-colors text-left cursor-pointer"
+          >
+            <Eye className="w-4 h-4 shrink-0" />
+            <span>View Insight</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = actionMenu.user;
+              setActionMenu(null);
+              setDocumentsModalUser(target);
+            }}
+            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-foreground hover:bg-indigo-500/10 hover:text-indigo-600 transition-colors text-left cursor-pointer"
+          >
+            <FileText className="w-4 h-4 shrink-0" />
+            <span>Documents</span>
+          </button>
+
+          {canEdit && !actionMenu.isSelf && (
+            <button
+              type="button"
+              onClick={() => {
+                const target = actionMenu.user;
+                setActionMenu(null);
+                handleEditUser(target);
+              }}
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-foreground hover:bg-accent/10 transition-colors text-left cursor-pointer"
+            >
+              <Edit className="w-4 h-4 shrink-0" />
+              <span>Modify</span>
+            </button>
+          )}
+
+          {canEdit && !actionMenu.isSelf && (
+            <button
+              type="button"
+              onClick={() => {
+                const target = actionMenu.user;
+                setActionMenu(null);
+                handleOpenPasswordModal(target);
+              }}
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-foreground hover:bg-amber-500/10 hover:text-amber-600 transition-colors text-left cursor-pointer"
+            >
+              <KeyRound className="w-4 h-4 shrink-0" />
+              <span>Change Password</span>
+            </button>
+          )}
+
+          {canManageSchedule && (
+            <button
+              type="button"
+              onClick={() => {
+                const target = actionMenu.user;
+                setActionMenu(null);
+                handleResetIndividualRoster(target);
+              }}
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-foreground hover:bg-primary/10 hover:text-primary transition-colors text-left cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4 shrink-0" />
+              <span>Reset Roster</span>
+            </button>
+          )}
+
+          {canDelete && !actionMenu.isSelf && (
+            <>
+              <div className="my-1 h-px bg-border/60" />
+              <button
+                type="button"
+                onClick={() => {
+                  const target = actionMenu.user;
+                  setActionMenu(null);
+                  handleToggleStatus(target);
+                }}
+                className={cn(
+                  "w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium transition-colors text-left cursor-pointer",
+                  actionMenu.user.isActive
+                    ? "text-warning hover:bg-warning/10"
+                    : "text-success hover:bg-success/10"
+                )}
+              >
+                {actionMenu.user.isActive ? (
+                  <>
+                    <UserX className="w-4 h-4 shrink-0" />
+                    <span>Deactivate User</span>
+                  </>
+                ) : (
+                  <>
+                    <UserCheck className="w-4 h-4 shrink-0" />
+                    <span>Activate User</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };
